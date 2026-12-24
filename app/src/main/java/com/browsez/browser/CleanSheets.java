@@ -110,6 +110,10 @@ public final class CleanSheets {
     // -------------------------------------------------------------------------
 
     private static Dialog createSheet(Activity act, Prefs.Palette pal, LinearLayout content) {
+        return createSheet(act, pal, content, false);
+    }
+
+    private static Dialog createSheet(Activity act, Prefs.Palette pal, LinearLayout content, boolean fullScreen) {
         Dialog dlg = new Dialog(act, R.style.Theme_BrowseZ_Dialog);
         dlg.setCanceledOnTouchOutside(true);
 
@@ -119,15 +123,19 @@ public final class CleanSheets {
 
         FrameLayout wrapper = new FrameLayout(act);
         wrapper.setClickable(true);
-        wrapper.setBackground(UiDrawables.topRoundRect(pal.sheetBg, UiDrawables.dp(act, 24), UiDrawables.dp(act, 1), pal.border));
+        if (fullScreen) {
+            wrapper.setBackgroundColor(pal.sheetBg);
+        } else {
+            wrapper.setBackground(UiDrawables.topRoundRect(pal.sheetBg, UiDrawables.dp(act, 24), UiDrawables.dp(act, 1), pal.border));
+        }
         int padH = UiDrawables.dp(act, 16);
-        int padTop = UiDrawables.dp(act, 10);
+        int padTop = UiDrawables.dp(act, fullScreen ? 18 : 10);
         int padBot = UiDrawables.dp(act, 20);
 
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(padH, padTop, padH, padBot);
-        root.addView(UiDrawables.makeDragPill(act, pal));
+        if (!fullScreen) root.addView(UiDrawables.makeDragPill(act, pal));
 
         ScrollView scroll = new ScrollView(act);
         scroll.setFillViewport(true);
@@ -141,19 +149,23 @@ public final class CleanSheets {
         wrapper.addView(root);
         int maxH = (int) (act.getResources().getDisplayMetrics().heightPixels * 0.86f);
         FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                fullScreen ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM);
         wrapper.setLayoutParams(wp);
-        wrapper.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (b - t > maxH) {
-                v.post(() -> {
-                    ViewGroup.LayoutParams cur = v.getLayoutParams();
-                    if (cur != null && cur.height != maxH) {
-                        cur.height = maxH;
-                        v.setLayoutParams(cur);
-                    }
-                });
-            }
-        });
+        if (!fullScreen) {
+            wrapper.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (b - t > maxH) {
+                    v.post(() -> {
+                        ViewGroup.LayoutParams cur = v.getLayoutParams();
+                        if (cur != null && cur.height != maxH) {
+                            cur.height = maxH;
+                            v.setLayoutParams(cur);
+                        }
+                    });
+                }
+            });
+        }
         scrim.addView(wrapper, wp);
 
         dlg.setContentView(scrim);
@@ -370,35 +382,45 @@ public final class CleanSheets {
         AdBlockEngine ab = host.getAdBlock();
         String url = host.getCurrentUrl();
         String siteHost = AdBlockEngine.extractHostFast(url);
+        if (siteHost == null) siteHost = "";
 
         LinearLayout col = makeColumn(act);
         final Dialog[] ref = new Dialog[1];
-        col.addView(makeHeader(act, pal, "Privacy Shield",
-                siteHost.isEmpty() ? "Global Protection Active" : siteHost, () -> ref[0].dismiss()));
+        col.addView(makeHeader(act, pal, "Top 10 Ad & Popup Shield",
+                ab.getEnabledListCount() + "/10 lists active • " + (siteHost.isEmpty() ? "Global Protection" : siteHost),
+                () -> ref[0].dismiss()));
 
         TextView stats = UiDrawables.makeLabel(act,
-                "Blocked today: " + prefs.getBlockedToday() + "  •  Total blocked: " + prefs.getBlockedTotal()
-                        + "  •  Rules: " + ab.getRuleCount(),
+                "Blocked today: " + prefs.getBlockedToday() + "  •  Total: " + prefs.getBlockedTotal()
+                        + "  •  Core rules: " + ab.getRuleCount(),
                 12f, pal.accent, true);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sp.bottomMargin = UiDrawables.dp(act, 12);
         col.addView(stats, sp);
 
-        col.addView(makeToggleRow(act, pal, "Ad & Tracker Blocker", "Blocks ad networks, popups & analytics",
+        col.addView(makeToggleRow(act, pal, "Master Ad Shield", "Manual ON/OFF for all 10 filter lists",
                 prefs.isAdBlockEnabled(), v -> {
                     prefs.setAdBlockEnabled(v);
+                    host.onThemeChanged();
                     host.onRefreshPage();
                 }));
 
         if (!siteHost.isEmpty()) {
-            boolean whitelisted = ab.isSiteWhitelisted(siteHost);
-            col.addView(makeToggleRow(act, pal, "Pause Shield on " + siteHost, "Temporarily allow ads on this site",
+            final String hClean = siteHost;
+            boolean whitelisted = ab.isSiteWhitelisted(hClean);
+            col.addView(makeToggleRow(act, pal, "Pause Shield on " + hClean, "Temporarily allow ads on this site",
                     whitelisted, v -> {
-                        ab.setSiteWhitelisted(siteHost, v);
+                        ab.setSiteWhitelisted(hClean, v);
                         host.onRefreshPage();
                     }));
         }
+
+        col.addView(makeToggleRow(act, pal, "Block Image & Popunder Redirects", "Stops invisible overlays & ad new-tabs",
+                prefs.isBlockImgPopups(), prefs::setBlockImgPopups));
+
+        col.addView(makeToggleRow(act, pal, "Ask Before Opening Mobile Apps", "Never auto-launch Play Store / external apps",
+                prefs.isAskExternalApp(), prefs::setAskExternalApp));
 
         col.addView(makeToggleRow(act, pal, "Hide Cookie Banners", "Auto-hides consent overlays",
                 prefs.isBlockCookieBanners(), v -> {
@@ -409,26 +431,32 @@ public final class CleanSheets {
         col.addView(makeToggleRow(act, pal, "Clean Tracking URLs", "Strips utm_*, fbclid, gclid parameters",
                 prefs.isCleanTrackingUrls(), prefs::setCleanTrackingUrls));
 
-        col.addView(makeToggleRow(act, pal, "Block App Redirects", "Stops forced external app handoffs",
-                prefs.isBlockAppRedirects(), prefs::setBlockAppRedirects));
-
         LinearLayout btns = new LinearLayout(act);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        TextView pickerBtn = UiDrawables.makePillButton(act, "Hide Element", false, pal);
+        TextView pickerBtn = UiDrawables.makePillButton(act, "Hide Ad Element", false, pal);
         pickerBtn.setOnClickListener(v -> {
             ref[0].dismiss();
             host.onToggleElementBlocker();
         });
-        TextView dnsBtn = UiDrawables.makePillButton(act, "Private DNS", true, pal);
-        dnsBtn.setOnClickListener(v -> {
+        TextView customBtn = UiDrawables.makePillButton(act, "Custom Hosts", true, pal);
+        customBtn.setOnClickListener(v -> {
             ref[0].dismiss();
-            showDnsSheet(act, host, () -> showShieldSheet(act, host));
+            showAdblockManageSheet(act, host);
         });
         LinearLayout.LayoutParams bp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         bp1.rightMargin = UiDrawables.dp(act, 8);
         btns.addView(pickerBtn, bp1);
-        btns.addView(dnsBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(btns);
+        btns.addView(customBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.bottomMargin = UiDrawables.dp(act, 12);
+        col.addView(btns, blp);
+
+        col.addView(makeSectionTitle(act, pal, "TOP 10 FILTER LISTS"));
+        for (final String[] list : AdBlockEngine.TOP_10_LISTS) {
+            col.addView(makeToggleRow(act, pal, list[1], list[2] + " • " + list[3] + " rules",
+                    prefs.isAdListEnabled(list[0]), v -> prefs.setAdListEnabled(list[0], v)));
+        }
 
         ref[0] = createSheet(act, pal, col);
         ref[0].show();
@@ -452,13 +480,13 @@ public final class CleanSheets {
         LinearLayout col = makeColumn(act);
         final Dialog[] ref = new Dialog[1];
 
-        col.addView(makeHeaderWithBack(act, pal, "Quick Menu", "BrowseZ v3.6.0",
+        col.addView(makeHeaderWithBack(act, pal, "Quick Menu", "BrowseZ v3.7.0 • Swipe left/right",
                 null, "✎ Edit", () -> {
                     ref[0].dismiss();
                     showMenuEditSheet(act, host);
                 }, () -> ref[0].dismiss()));
 
-        // Top Quick Strip: Ads | AV Media | Theme
+        // Top Quick Strip (Zero Duplicates: AV Sniffer | Theme ONLY)
         LinearLayout strip = new LinearLayout(act);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(
@@ -466,19 +494,9 @@ public final class CleanSheets {
         stp.bottomMargin = UiDrawables.dp(act, 12);
         strip.setLayoutParams(stp);
 
-        TextView adsChip = UiDrawables.makeChip(act,
-                prefs.isAdBlockEnabled() ? "Ads: ON" : "Ads: OFF",
-                pal.surfaceElevated, prefs.isAdBlockEnabled() ? pal.ok : pal.textSecondary, pal.border);
-        adsChip.setOnClickListener(v -> {
-            prefs.setAdBlockEnabled(!prefs.isAdBlockEnabled());
-            ref[0].dismiss();
-            host.onRefreshPage();
-            host.onShowToast(prefs.isAdBlockEnabled() ? "Ad Shield ON" : "Ad Shield OFF");
-        });
-
         int mediaCount = host.getMediaSniffer().getTotalCount();
         TextView avChip = UiDrawables.makeChip(act,
-                mediaCount > 0 ? "AV (" + mediaCount + ")" : "AV Media",
+                mediaCount > 0 ? "AV Sniffer (" + mediaCount + ")" : "AV Sniffer",
                 pal.surfaceElevated, mediaCount > 0 ? pal.accent : pal.textSecondary, pal.border);
         avChip.setOnClickListener(v -> {
             ref[0].dismiss();
@@ -496,44 +514,55 @@ public final class CleanSheets {
         });
 
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cp.rightMargin = UiDrawables.dp(act, 6);
-        strip.addView(adsChip, cp);
-        strip.addView(avChip, new LinearLayout.LayoutParams(cp));
+        cp.rightMargin = UiDrawables.dp(act, 8);
+        strip.addView(avChip, cp);
         strip.addView(themeChip, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         col.addView(strip);
 
-        // Customizable 3x4 Essential Grid
-        GridLayout grid = new GridLayout(act);
-        grid.setColumnCount(4);
-        grid.setUseDefaultMargins(false);
+        // 2-Page Swipeable 3x3 Carousel (18 Unique Tiles)
+        int pageWidth = act.getResources().getDisplayMetrics().widthPixels - UiDrawables.dp(act, 36);
+        final HorizontalScrollView carousel = new HorizontalScrollView(act);
+        carousel.setHorizontalScrollBarEnabled(false);
+        carousel.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
-        if (!isTileHidden(prefs, "dl")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_download, "Downloads", () -> {
-                ref[0].dismiss(); showDownloadsSheet(act, host);
-            }, null);
-        }
+        LinearLayout pagesRow = new LinearLayout(act);
+        pagesRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        // Page 1: Daily Essentials (9 tiles, 3x3)
+        LinearLayout page1 = new LinearLayout(act);
+        page1.setOrientation(LinearLayout.VERTICAL);
+        page1.setLayoutParams(new LinearLayout.LayoutParams(pageWidth, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView p1Tag = UiDrawables.makeLabel(act, "PAGE 1 / 2  •  DAILY ESSENTIALS  →", 10.5f, pal.accent, true);
+        LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tagLp.bottomMargin = UiDrawables.dp(act, 8);
+        page1.addView(p1Tag, tagLp);
+
+        GridLayout g1 = new GridLayout(act);
+        g1.setColumnCount(3);
+        g1.setUseDefaultMargins(false);
+
         if (!isTileHidden(prefs, "bm")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_star, "Bookmarks", () -> {
+            addMenuTile(act, pal, g1, R.drawable.ic_star, "Bookmarks", () -> {
                 ref[0].dismiss(); showBookmarksSheet(act, host);
             }, null);
         }
         if (!isTileHidden(prefs, "hist")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_history, "History", () -> {
+            addMenuTile(act, pal, g1, R.drawable.ic_history, "History", () -> {
                 ref[0].dismiss(); showHistorySheet(act, host);
             }, null);
         }
         if (!isTileHidden(prefs, "incog")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_incognito, "Private Tab", () -> {
+            addMenuTile(act, pal, g1, R.drawable.ic_incognito, "Private Tab", () -> {
                 ref[0].dismiss(); host.onOpenUrl("", true, true);
             }, null);
         }
         if (!isTileHidden(prefs, "desk")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_desktop, "Desktop", () -> {
+            addMenuTile(act, pal, g1, R.drawable.ic_desktop, "Desktop", () -> {
                 ref[0].dismiss(); host.onToggleDesktop();
             }, null);
         }
         if (!isTileHidden(prefs, "night")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_shield, "Night Mode", () -> {
+            addMenuTile(act, pal, g1, R.drawable.ic_shield, "Night Mode", () -> {
                 boolean next = !prefs.isWarmNightTint();
                 prefs.setWarmNightTint(next);
                 prefs.setDarkPages(next);
@@ -546,111 +575,117 @@ public final class CleanSheets {
                 showNightModeAdjustSheet(act, host, () -> showMenuSheet(act, host));
             });
         }
+        if (!isTileHidden(prefs, "reader")) {
+            addMenuTile(act, pal, g1, R.drawable.ic_offline, "Reader", () -> {
+                ref[0].dismiss(); host.onToggleReaderMode();
+            }, null);
+        }
+        if (!isTileHidden(prefs, "noimg")) {
+            addMenuTile(act, pal, g1, R.drawable.ic_no_image, prefs.isNoImagesMode() ? "Images: OFF" : "No-Image", () -> {
+                prefs.setNoImagesMode(!prefs.isNoImagesMode());
+                ref[0].dismiss();
+                host.onToggleNoImages();
+            }, null);
+        }
         if (!isTileHidden(prefs, "find")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_search, "Find Page", () -> {
+            addMenuTile(act, pal, g1, R.drawable.ic_search, "Find Page", () -> {
                 ref[0].dismiss(); host.onFindInPage();
             }, null);
         }
-        if (!isTileHidden(prefs, "shot")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_image, "Screenshot", () -> {
-                ref[0].dismiss(); showScreenshotSheet(act, host, () -> showMenuSheet(act, host));
-            }, null);
-        }
-        if (!isTileHidden(prefs, "offline")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_offline, "Save Offline", () -> {
-                ref[0].dismiss(); host.onSaveOfflineArchive();
-            }, null);
-        }
         if (!isTileHidden(prefs, "translate")) {
-            addMenuTile(act, pal, grid, R.drawable.ic_translate, "Translate", () -> {
+            addMenuTile(act, pal, g1, R.drawable.ic_translate, "Translate", () -> {
                 ref[0].dismiss(); host.onTranslatePage();
             }, null);
         }
-        addMenuTile(act, pal, grid, R.drawable.ic_settings, "Settings", () -> {
+        page1.addView(g1);
+
+        // Page 2: Actions & Controls (9 tiles, 3x3)
+        LinearLayout page2 = new LinearLayout(act);
+        page2.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams p2Lp = new LinearLayout.LayoutParams(pageWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p2Lp.leftMargin = UiDrawables.dp(act, 8);
+        page2.setLayoutParams(p2Lp);
+        TextView p2Tag = UiDrawables.makeLabel(act, "←  PAGE 2 / 2  •  ACTIONS & SYSTEM", 10.5f, pal.accent, true);
+        page2.addView(p2Tag, new LinearLayout.LayoutParams(tagLp));
+
+        GridLayout g2 = new GridLayout(act);
+        g2.setColumnCount(3);
+        g2.setUseDefaultMargins(false);
+
+        final String curUrl = host.getCurrentUrl();
+        final String curHost = AdBlockEngine.extractHostFast(curUrl);
+        if (!isTileHidden(prefs, "shot")) {
+            addMenuTile(act, pal, g2, R.drawable.ic_image, "Screenshot", () -> {
+                ref[0].dismiss(); showScreenshotSheet(act, host, () -> showMenuSheet(act, host));
+            }, null);
+        }
+        if (!isTileHidden(prefs, "pdf")) {
+            addMenuTile(act, pal, g2, R.drawable.ic_download, "Print PDF", () -> {
+                ref[0].dismiss(); host.onSavePdf();
+            }, null);
+        }
+        if (!isTileHidden(prefs, "addhome")) {
+            addMenuTile(act, pal, g2, R.drawable.ic_home, "Add Home", () -> {
+                ref[0].dismiss(); host.onAddToHomeScreen();
+            }, null);
+        }
+        if (!isTileHidden(prefs, "share")) {
+            addMenuTile(act, pal, g2, R.drawable.ic_share, "Share Page", () -> {
+                ref[0].dismiss();
+                if (curUrl == null || curUrl.isEmpty()) { host.onShowToast("Open a page to share"); return; }
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT, curUrl);
+                try { act.startActivity(Intent.createChooser(share, "Share page")); } catch (Exception ignored) { }
+            }, null);
+        }
+        if (!isTileHidden(prefs, "copy")) {
+            addMenuTile(act, pal, g2, R.drawable.ic_copy, "Copy Link", () -> {
+                ref[0].dismiss();
+                if (curUrl == null || curUrl.isEmpty()) { host.onShowToast("Open a page first"); return; }
+                copyToClipboard(act, host, curUrl, "Page Link");
+            }, null);
+        }
+        if (!isTileHidden(prefs, "sitejs")) {
+            boolean jsOn = curHost == null || curHost.isEmpty() || prefs.isJsEnabledForHost(curHost);
+            addMenuTile(act, pal, g2, R.drawable.ic_lock, jsOn ? "Site JS: ON" : "Site JS: OFF", () -> {
+                ref[0].dismiss(); host.onToggleSiteJavaScript(curHost);
+            }, null);
+        }
+        if (!isTileHidden(prefs, "forcemenu")) {
+            boolean fmOn = curHost != null && !curHost.isEmpty() && prefs.isForceContextMenu(curHost);
+            addMenuTile(act, pal, g2, R.drawable.ic_menu, fmOn ? "Force Menu: ON" : "Force Menu", () -> {
+                ref[0].dismiss(); host.onToggleForceContextMenu(curHost);
+            }, null);
+        }
+        addMenuTile(act, pal, g2, R.drawable.ic_settings, "Settings", () -> {
             ref[0].dismiss(); showSettingsSheet(act, host);
         }, null);
-        addMenuTile(act, pal, grid, R.drawable.ic_close, "Quit", () -> {
+        addMenuTile(act, pal, g2, R.drawable.ic_close, "Quit", () -> {
             ref[0].dismiss(); showExitDialog(act, host);
         }, null);
+        page2.addView(g2);
 
-        col.addView(grid);
+        pagesRow.addView(page1);
+        pagesRow.addView(page2);
+        carousel.addView(pagesRow);
+        col.addView(carousel);
 
-        // Quick Page Tools Row 1 & Row 2
-        col.addView(UiDrawables.makeDivider(act, pal, 10));
-        LinearLayout r1 = new LinearLayout(act);
-        r1.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams r1p = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r1p.bottomMargin = UiDrawables.dp(act, 6);
-        r1.setLayoutParams(r1p);
-
-        TextView pdfBtn = UiDrawables.makeChip(act, "Save PDF", pal.surfaceElevated, pal.textPrimary, pal.border);
-        pdfBtn.setOnClickListener(v -> { ref[0].dismiss(); host.onSavePdf(); });
-        TextView readerBtn = UiDrawables.makeChip(act, "Reader", pal.surfaceElevated, pal.textPrimary, pal.border);
-        readerBtn.setOnClickListener(v -> { ref[0].dismiss(); host.onToggleReaderMode(); });
-        TextView ttsBtn = UiDrawables.makeChip(act, "Read Aloud", pal.surfaceElevated, pal.textPrimary, pal.border);
-        ttsBtn.setOnClickListener(v -> { ref[0].dismiss(); host.onToggleReadAloud(); });
-        TextView noImgBtn = UiDrawables.makeChip(act, prefs.isNoImagesMode() ? "Images: OFF" : "No-Image", pal.surfaceElevated, pal.textPrimary, pal.border);
-        noImgBtn.setOnClickListener(v -> {
-            prefs.setNoImagesMode(!prefs.isNoImagesMode());
-            ref[0].dismiss();
-            host.onToggleNoImages();
-        });
-
-        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        ep.rightMargin = UiDrawables.dp(act, 4);
-        r1.addView(pdfBtn, ep);
-        r1.addView(readerBtn, new LinearLayout.LayoutParams(ep));
-        r1.addView(ttsBtn, new LinearLayout.LayoutParams(ep));
-        r1.addView(noImgBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(r1);
-
-        LinearLayout r2 = new LinearLayout(act);
-        r2.setOrientation(LinearLayout.HORIZONTAL);
-        TextView savedBtn = UiDrawables.makeChip(act, "Saved Pages", pal.surfaceElevated, pal.textPrimary, pal.border);
-        savedBtn.setOnClickListener(v -> { ref[0].dismiss(); showOfflinePagesSheet(act, host); });
-        TextView homeBtn = UiDrawables.makeChip(act, "Add Home", pal.surfaceElevated, pal.textPrimary, pal.border);
-        homeBtn.setOnClickListener(v -> { ref[0].dismiss(); host.onAddToHomeScreen(); });
-        TextView elemBtn = UiDrawables.makeChip(act, "Hide Ad", pal.surfaceElevated, pal.textPrimary, pal.border);
-        elemBtn.setOnClickListener(v -> { ref[0].dismiss(); host.onToggleElementBlocker(); });
-        TextView shareBtn = UiDrawables.makeChip(act, "Share Page", pal.surfaceElevated, pal.textPrimary, pal.border);
-        shareBtn.setOnClickListener(v -> {
-            ref[0].dismiss();
-            String u = host.getCurrentUrl();
-            if (u == null || u.isEmpty()) { host.onShowToast("Open a page to share"); return; }
-            Intent share = new Intent(Intent.ACTION_SEND);
-            share.setType("text/plain");
-            share.putExtra(Intent.EXTRA_TEXT, u);
-            try { act.startActivity(Intent.createChooser(share, "Share page")); } catch (Exception ignored) { }
-        });
-
-        r2.addView(savedBtn, new LinearLayout.LayoutParams(ep));
-        r2.addView(homeBtn, new LinearLayout.LayoutParams(ep));
-        r2.addView(elemBtn, new LinearLayout.LayoutParams(ep));
-        r2.addView(shareBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(r2);
-
-        LinearLayout r3 = new LinearLayout(act);
-        r3.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams r3p = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r3p.topMargin = UiDrawables.dp(act, 6);
-        r3.setLayoutParams(r3p);
-
-        TextView cloneBtn = UiDrawables.makeChip(act, "Clone Tab", pal.surfaceElevated, pal.textPrimary, pal.border);
-        cloneBtn.setOnClickListener(v -> { ref[0].dismiss(); host.onCloneCurrentTab(); });
-        TextView resBtn = UiDrawables.makeChip(act, "Resources", pal.surfaceElevated, pal.textPrimary, pal.border);
-        resBtn.setOnClickListener(v -> { ref[0].dismiss(); host.onViewPageResources(); });
-        TextView srcBtn = UiDrawables.makeChip(act, "Source", pal.surfaceElevated, pal.textPrimary, pal.border);
-        srcBtn.setOnClickListener(v -> { ref[0].dismiss(); host.onViewPageSource(); });
-        TextView moreBtn = UiDrawables.makeChip(act, "More ›", pal.accentSoft, pal.accent, pal.accent);
-        moreBtn.setOnClickListener(v -> { ref[0].dismiss(); showMoreToolsSheet(act, host); });
-
-        r3.addView(cloneBtn, new LinearLayout.LayoutParams(ep));
-        r3.addView(resBtn, new LinearLayout.LayoutParams(ep));
-        r3.addView(srcBtn, new LinearLayout.LayoutParams(ep));
-        r3.addView(moreBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(r3);
+        // Tap-to-jump Page Indicator Row
+        LinearLayout pagerRow = new LinearLayout(act);
+        pagerRow.setOrientation(LinearLayout.HORIZONTAL);
+        pagerRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        prLp.topMargin = UiDrawables.dp(act, 10);
+        TextView dot1 = UiDrawables.makeChip(act, "• Page 1", pal.accentSoft, pal.accent, pal.accent);
+        TextView dot2 = UiDrawables.makeChip(act, "Page 2 •", pal.surfaceElevated, pal.textSecondary, pal.border);
+        dot1.setOnClickListener(v -> carousel.smoothScrollTo(0, 0));
+        dot2.setOnClickListener(v -> carousel.smoothScrollTo(pageWidth, 0));
+        LinearLayout.LayoutParams d1p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        d1p.rightMargin = UiDrawables.dp(act, 8);
+        pagerRow.addView(dot1, d1p);
+        pagerRow.addView(dot2);
+        col.addView(pagerRow, prLp);
 
         ref[0] = createSheet(act, pal, col);
         ref[0].show();
@@ -666,10 +701,12 @@ public final class CleanSheets {
                 () -> { ref[0].dismiss(); showMenuSheet(act, host); }, null, null, () -> ref[0].dismiss()));
 
         String[][] items = {
-                {"dl", "Downloads"}, {"bm", "Bookmarks"}, {"hist", "History"},
-                {"incog", "Private Tab"}, {"desk", "Desktop Site"}, {"night", "Night Mode"},
-                {"find", "Find in Page"}, {"shot", "Screenshot"}, {"offline", "Save Offline"},
-                {"translate", "Translate"}
+                {"bm", "Bookmarks"}, {"hist", "History"}, {"incog", "Private Tab"},
+                {"desk", "Desktop Site"}, {"night", "Night Mode"}, {"reader", "Reader Mode"},
+                {"noimg", "No-Image Mode"}, {"find", "Find in Page"}, {"translate", "Translate"},
+                {"shot", "Screenshot"}, {"pdf", "Print PDF"}, {"addhome", "Add to Home"},
+                {"share", "Share Page"}, {"copy", "Copy Link"}, {"sitejs", "Site JS"},
+                {"forcemenu", "Force Long-Press Menu"}
         };
         for (String[] it : items) {
             boolean shown = !isTileHidden(prefs, it[0]);
@@ -850,10 +887,14 @@ public final class CleanSheets {
     // -------------------------------------------------------------------------
 
     public static void showDownloadsSheet(Activity act, Host host) {
-        showDownloadsSheetFiltered(act, host, "all");
+        showDownloadsSheet(act, host, false);
     }
 
-    private static void showDownloadsSheetFiltered(Activity act, Host host, String filter) {
+    public static void showDownloadsSheet(Activity act, Host host, boolean fullScreen) {
+        showDownloadsSheetFiltered(act, host, "all", fullScreen);
+    }
+
+    private static void showDownloadsSheetFiltered(Activity act, Host host, String filter, boolean fullScreen) {
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
         Prefs prefs = host.getPrefs();
         Prefs.Palette pal = host.getPalette();
@@ -863,9 +904,12 @@ public final class CleanSheets {
 
         int activeCnt = dm.getActiveTransfers().size();
         int doneCnt = dm.getCompletedTransfers().size();
-        col.addView(makeHeader(act, pal, "Downloads",
+        col.addView(makeHeaderWithBack(act, pal, "Downloads",
                 activeCnt + " active  •  " + doneCnt + " completed  •  " + prefs.getDownloadThreads() + " parts",
-                () -> ref[0].dismiss()));
+                null, fullScreen ? "↙ Sheet" : "⤢ Full", () -> {
+                    ref[0].dismiss();
+                    showDownloadsSheetFiltered(act, host, filter, !fullScreen);
+                }, () -> ref[0].dismiss()));
 
         // Category Filter Bar
         HorizontalScrollView catScroll = new HorizontalScrollView(act);
@@ -887,7 +931,7 @@ public final class CleanSheets {
             clp.rightMargin = UiDrawables.dp(act, 6);
             chip.setOnClickListener(v -> {
                 ref[0].dismiss();
-                showDownloadsSheetFiltered(act, host, c[0]);
+                showDownloadsSheetFiltered(act, host, c[0], fullScreen);
             });
             catRow.addView(chip, clp);
         }
@@ -913,31 +957,13 @@ public final class CleanSheets {
         });
         toolRow.addView(addBtn, tp);
 
-        TextView batchBtn = UiDrawables.makeChip(act, "Batch [01-10]", pal.surfaceElevated, pal.textPrimary, pal.border);
-        batchBtn.setOnClickListener(v -> { ref[0].dismiss(); showBatchPatternDialog(act, host); });
-        toolRow.addView(batchBtn, new LinearLayout.LayoutParams(tp));
 
-        TextView importBtn = UiDrawables.makeChip(act, "Import Links", pal.surfaceElevated, pal.textPrimary, pal.border);
-        importBtn.setOnClickListener(v -> { ref[0].dismiss(); showImportLinksDialog(act, host); });
-        toolRow.addView(importBtn, new LinearLayout.LayoutParams(tp));
-
-        TextView rssBtn = UiDrawables.makeChip(act, "RSS Grabber", pal.surfaceElevated, pal.textPrimary, pal.border);
-        rssBtn.setOnClickListener(v -> { ref[0].dismiss(); showRssGrabberDialog(act, host); });
-        toolRow.addView(rssBtn, new LinearLayout.LayoutParams(tp));
-
-        TextView exportBtn = UiDrawables.makeChip(act, "Export", pal.surfaceElevated, pal.textSecondary, pal.border);
-        exportBtn.setOnClickListener(v -> {
-            String txt = dm.exportLinksText();
-            if (txt == null || txt.trim().isEmpty()) host.onShowToast("No links to export");
-            else copyToClipboard(act, host, txt, "Download Links");
-        });
-        toolRow.addView(exportBtn, new LinearLayout.LayoutParams(tp));
 
         TextView clearBtn = UiDrawables.makeChip(act, "Clear Done", pal.surfaceElevated, pal.danger, pal.border);
         clearBtn.setOnClickListener(v -> {
             dm.clearCompleted();
             ref[0].dismiss();
-            showDownloadsSheetFiltered(act, host, filter);
+            showDownloadsSheetFiltered(act, host, filter, fullScreen);
         });
         toolRow.addView(clearBtn);
 
@@ -980,7 +1006,7 @@ public final class CleanSheets {
         };
         renderList.run();
 
-        ref[0] = createSheet(act, pal, col);
+        ref[0] = createSheet(act, pal, col, fullScreen);
 
         final Runnable[] ticker = new Runnable[1];
         ticker[0] = () -> {
@@ -1060,7 +1086,7 @@ public final class CleanSheets {
                 if (running) dm.pause(item.id);
                 else dm.resumeOrRetry(prefs, item.id);
                 sheetRef[0].dismiss();
-                showDownloadsSheetFiltered(act, host, filter);
+                showDownloadsSheetFiltered(act, host, filter, fullScreen);
             });
             actions.addView(prBtn, new LinearLayout.LayoutParams(p));
         }
@@ -1068,7 +1094,7 @@ public final class CleanSheets {
         TextView propBtn = UiDrawables.makeChip(act, "Properties", pal.surface, pal.textPrimary, pal.border);
         propBtn.setOnClickListener(v -> {
             sheetRef[0].dismiss();
-            showDownloadPropertiesSheet(act, host, item, () -> showDownloadsSheetFiltered(act, host, filter));
+            showDownloadPropertiesSheet(act, host, item, () -> showDownloadsSheetFiltered(act, host, filter, fullScreen));
         });
         actions.addView(propBtn, new LinearLayout.LayoutParams(p));
 
@@ -1076,7 +1102,7 @@ public final class CleanSheets {
         delBtn.setOnClickListener(v -> {
             dm.delete(item.id);
             sheetRef[0].dismiss();
-            showDownloadsSheetFiltered(act, host, filter);
+            showDownloadsSheetFiltered(act, host, filter, fullScreen);
         });
         actions.addView(delBtn);
 
@@ -1162,45 +1188,6 @@ public final class CleanSheets {
             host.onShowToast(queued > 0 ? ("Queued " + queued + " links") : "No valid links found");
         });
         col.addView(goBtn);
-
-        ref[0] = createSheet(act, pal, col);
-        ref[0].show();
-    }
-
-    private static void showRssGrabberDialog(Activity act, Host host) {
-        Prefs prefs = host.getPrefs();
-        Prefs.Palette pal = host.getPalette();
-        LinearLayout col = makeColumn(act);
-        final Dialog[] ref = new Dialog[1];
-        col.addView(makeHeaderWithBack(act, pal, "RSS Media Grabber",
-                "Fetch downloadable enclosures from an RSS/Atom feed",
-                () -> { ref[0].dismiss(); showDownloadsSheet(act, host); }, null, null, () -> ref[0].dismiss()));
-
-        EditText feedEt = makeInput(act, pal, "https://example.com/feed.xml", "");
-        col.addView(feedEt);
-
-        TextView fetchBtn = UiDrawables.makePillButton(act, "Fetch & Queue Media", true, pal);
-        fetchBtn.setOnClickListener(v -> {
-            String fUrl = feedEt.getText().toString().trim();
-            if (!PrivacySecurityHelper.isSafePublicUrlSyntax(fUrl)) {
-                host.onShowToast("Enter a valid public https:// feed URL");
-                return;
-            }
-            host.onShowToast("Fetching RSS feed...");
-            host.getDownloader().fetchRssLinks(fUrl, (urls, err) -> {
-                if (err != null) { host.onShowToast("RSS error: " + err); return; }
-                int q = 0;
-                for (String u : urls) {
-                    if (PrivacySecurityHelper.isSafePublicUrlSyntax(u)) {
-                        host.getDownloader().enqueue(prefs, u, "", "", null);
-                        q++;
-                    }
-                }
-                host.onShowToast(q > 0 ? ("Queued " + q + " RSS items") : "No media links found in feed");
-            });
-            ref[0].dismiss();
-        });
-        col.addView(fetchBtn);
 
         ref[0] = createSheet(act, pal, col);
         ref[0].show();
@@ -1412,56 +1399,13 @@ public final class CleanSheets {
         }
         col.addView(tabRow);
 
-        if (currentUrl != null && currentUrl.startsWith("http")) {
-            String ytRes = prefs.raw().getString("yt_res", "1080p");
-            String ytAudio = prefs.raw().getString("yt_audio_fmt", "mp3");
-            boolean ytMeta = prefs.raw().getBoolean("yt_embed_meta", true);
-
-            LinearLayout ytRow = new LinearLayout(act);
-            ytRow.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams ylp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            ylp.bottomMargin = UiDrawables.dp(act, 12);
-            ytRow.setLayoutParams(ylp);
-
-            TextView mp4Btn = UiDrawables.makePillButton(act, "Save Video (" + ytRes + ")", true, pal);
-            mp4Btn.setOnClickListener(v -> {
-                if (PrivacySecurityHelper.isDrmProtectedUrl(currentUrl, null)) {
-                    host.onShowToast(PrivacySecurityHelper.DRM_BLOCK_MESSAGE);
-                    return;
-                }
-                ref[0].dismiss();
-                host.onShowToast("Extracting " + ytRes + " video via yt-dlp...");
-                YtDlpEngine.downloadAsync(act.getApplicationContext(), currentUrl, false, ytRes, ytAudio, ytMeta,
-                        (ok, message) -> act.runOnUiThread(() -> host.onShowToast(message)));
-            });
-
-            TextView mp3Btn = UiDrawables.makePillButton(act, "Save Audio (" + ytAudio.toUpperCase(Locale.US) + ")", false, pal);
-            mp3Btn.setOnClickListener(v -> {
-                if (PrivacySecurityHelper.isDrmProtectedUrl(currentUrl, null)) {
-                    host.onShowToast(PrivacySecurityHelper.DRM_BLOCK_MESSAGE);
-                    return;
-                }
-                ref[0].dismiss();
-                host.onShowToast("Extracting " + ytAudio.toUpperCase(Locale.US) + " audio...");
-                YtDlpEngine.downloadAsync(act.getApplicationContext(), currentUrl, true, ytRes, ytAudio, ytMeta,
-                        (ok, message) -> act.runOnUiThread(() -> host.onShowToast(message)));
-            });
-
-            LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            p1.rightMargin = UiDrawables.dp(act, 8);
-            ytRow.addView(mp4Btn, p1);
-            ytRow.addView(mp3Btn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            col.addView(ytRow);
-        }
-
         List<MediaSniffer.MediaItem> list = new ArrayList<>();
         if (MediaSniffer.TYPE_AUDIO.equals(initialType)) list.addAll(sniffer.getAudios());
         else if (MediaSniffer.TYPE_IMAGE.equals(initialType)) list.addAll(sniffer.getImages());
         else list.addAll(sniffer.getVideos());
 
         if (list.isEmpty()) {
-            col.addView(UiDrawables.makeLabel(act, "No direct media streams in this tab yet. Play a video or use Save Video above.",
+            col.addView(UiDrawables.makeLabel(act, "No direct media streams detected yet. Play a video on the page for AV Sniffer to capture it.",
                     13f, pal.textSecondary, false));
         } else {
             for (MediaSniffer.MediaItem item : list) {
@@ -2030,7 +1974,7 @@ public final class CleanSheets {
         LinearLayout col = makeColumn(act);
         final Dialog[] ref = new Dialog[1];
 
-        col.addView(makeHeader(act, pal, "Settings", "Cleanly categorized controls • BrowseZ v3.6.0", () -> ref[0].dismiss()));
+        col.addView(makeHeader(act, pal, "Settings", "Cleanly categorized controls • BrowseZ v3.7.0", () -> ref[0].dismiss()));
 
         // PRIVACY & SECURITY
         col.addView(UiDrawables.makeLabel(act, "PRIVACY & SECURITY", 11f, pal.accent, true));
@@ -2044,14 +1988,14 @@ public final class CleanSheets {
                     ref[0].dismiss();
                     showDnsSheet(act, host, () -> showSettingsSheet(act, host));
                 }));
+        col.addView(makeNavRow(act, pal, "🌐 Site Settings List", "Per-site JS, Whitelist & Force Menu overrides",
+                "Manage ›", pal.accent, () -> {
+                    ref[0].dismiss();
+                    showSiteSettingsListSheet(act, host);
+                }));
 
         // DOWNLOADS & VIDEO SITES
         col.addView(UiDrawables.makeLabel(act, "DOWNLOADS & MEDIA ENGINE", 11f, pal.accent, true));
-        col.addView(makeNavRow(act, pal, "🎬 Video Sites Engine (yt-dlp)", "Quality, audio format, metadata & extractor updates",
-                prefs.raw().getString("yt_res", "1080p") + " ›", pal.accent, () -> {
-                    ref[0].dismiss();
-                    showYtDlpSheet(act, host);
-                }));
         col.addView(makeNavRow(act, pal, "🔔 Notification & Audio Alerts", "Live Capsule progress + signature WAV chimes",
                 "Test ›", pal.accent, () -> {
                     ref[0].dismiss();
@@ -2159,8 +2103,6 @@ public final class CleanSheets {
                 }));
         col.addView(makeToggleRow(act, pal, "Edge Swipe Gestures", "Swipe screen edges to go Back / Forward",
                 prefs.isEdgeGestures(), prefs::setEdgeGestures));
-        col.addView(makeToggleRow(act, pal, "Volume Key Scroll", "Scroll pages with volume buttons",
-                prefs.isVolumeScroll(), prefs::setVolumeScroll));
 
         // BACKUP, STORAGE & ABOUT
         col.addView(UiDrawables.makeLabel(act, "BACKUP, STORAGE & ABOUT", 11f, pal.accent, true));
@@ -2177,7 +2119,7 @@ public final class CleanSheets {
         col.addView(makeActionRow(act, pal, "Clear Browser Cache", "Free cached web assets", host::onClearCache));
         col.addView(makeActionRow(act, pal, "Clear Site Data, Cookies & History", "Wipe all browsing traces", host::onClearSiteData));
         col.addView(makeNavRow(act, pal, "ℹ️ About BrowseZ", "Version, engine & credits",
-                "v3.4.0 ›", pal.accent, () -> {
+                "v3.7.0 ›", pal.accent, () -> {
                     ref[0].dismiss();
                     showAboutSheet(act, host);
                 }));
@@ -2196,8 +2138,6 @@ public final class CleanSheets {
                 "Zero Device ID • Zero Telemetry • Hardware Locked",
                 () -> { ref[0].dismiss(); showSettingsSheet(act, host); }, null, null, () -> ref[0].dismiss()));
 
-        col.addView(makeToggleRow(act, pal, "Ad & Tracker Blocker", "Blocks ad networks & trackers",
-                prefs.isAdBlockEnabled(), prefs::setAdBlockEnabled));
         col.addView(makeToggleRow(act, pal, "Hide Cookie Banners", "Auto-hides consent overlays",
                 prefs.isBlockCookieBanners(), prefs::setBlockCookieBanners));
         col.addView(makeToggleRow(act, pal, "Clean Tracking URLs", "Strips utm_*, fbclid, gclid",
@@ -2260,58 +2200,6 @@ public final class CleanSheets {
             PrivacySecurityHelper.openSystemPrivateDns(act, hostname);
         });
         col.addView(sysBtn);
-
-        ref[0] = createSheet(act, pal, col);
-        ref[0].show();
-    }
-
-    private static void showYtDlpSheet(Activity act, Host host) {
-        Prefs prefs = host.getPrefs();
-        Prefs.Palette pal = host.getPalette();
-        LinearLayout col = makeColumn(act);
-        final Dialog[] ref = new Dialog[1];
-
-        col.addView(makeHeaderWithBack(act, pal, "Video Sites Engine (yt-dlp)",
-                "Real on-device extraction + FFmpeg merge",
-                () -> { ref[0].dismiss(); showSettingsSheet(act, host); }, null, null, () -> ref[0].dismiss()));
-
-        String curRes = prefs.raw().getString("yt_res", "1080p");
-        col.addView(makeNavRow(act, pal, "Video Quality", "Maximum resolution for yt-dlp downloads",
-                curRes + " ›", pal.accent, () -> {
-                    String[] r = {"2160p", "1440p", "1080p", "720p", "480p", "360p", "Ask"};
-                    int idx = 0;
-                    for (int i = 0; i < r.length; i++) if (r[i].equals(curRes)) { idx = (i + 1) % r.length; break; }
-                    prefs.raw().edit().putString("yt_res", r[idx]).apply();
-                    ref[0].dismiss();
-                    showYtDlpSheet(act, host);
-                }));
-
-        String curFmt = prefs.raw().getString("yt_audio_fmt", "mp3");
-        col.addView(makeNavRow(act, pal, "Audio Format", "FFmpeg extracted audio codec",
-                curFmt.toUpperCase(Locale.US) + " ›", pal.accent, () -> {
-                    String[] f = {"mp3", "m4a", "opus", "flac", "wav"};
-                    int idx = 0;
-                    for (int i = 0; i < f.length; i++) if (f[i].equals(curFmt)) { idx = (i + 1) % f.length; break; }
-                    prefs.raw().edit().putString("yt_audio_fmt", f[idx]).apply();
-                    ref[0].dismiss();
-                    showYtDlpSheet(act, host);
-                }));
-
-        col.addView(makeToggleRow(act, pal, "Embed Thumbnail & Metadata", "Adds cover art and tags via FFmpeg",
-                prefs.raw().getBoolean("yt_embed_meta", true),
-                v -> prefs.raw().edit().putBoolean("yt_embed_meta", v).apply()));
-
-        col.addView(makeToggleRow(act, pal, "Auto-Update on Wi-Fi", "Keep site extractors fresh",
-                prefs.raw().getBoolean("yt_auto_upd", true),
-                v -> prefs.raw().edit().putBoolean("yt_auto_upd", v).apply()));
-
-        TextView updBtn = UiDrawables.makePillButton(act, "Check & Update yt-dlp Now", true, pal);
-        updBtn.setOnClickListener(v -> {
-            host.onShowToast("Updating yt-dlp extractors...");
-            YtDlpEngine.updateAsync(act.getApplicationContext(),
-                    (ok, message) -> act.runOnUiThread(() -> host.onShowToast(message)));
-        });
-        col.addView(updBtn);
 
         ref[0] = createSheet(act, pal, col);
         ref[0].show();
@@ -2466,11 +2354,11 @@ public final class CleanSheets {
         LinearLayout col = makeColumn(act);
         final Dialog[] ref = new Dialog[1];
 
-        col.addView(makeHeaderWithBack(act, pal, "About BrowseZ", "Version 3.6.0 (Build 14)",
+        col.addView(makeHeaderWithBack(act, pal, "About BrowseZ", "Version 3.7.0 (Build 15)",
                 () -> { ref[0].dismiss(); showSettingsSheet(act, host); }, null, null, () -> ref[0].dismiss()));
 
         TextView credits = UiDrawables.makeLabel(act,
-                "BrowseZ v3.6.0\n\nBuilt By: Z I N D H A\nUsed Model: Gemini Neon Ai\nHow to Build: GitHub Workflow",
+                "BrowseZ v3.7.0\n\nBuilt By: Z I N D H A\nUsed Model: Gemini Neon Ai\nHow to Build: GitHub Workflow",
                 13f, pal.textPrimary, false);
         credits.setGravity(Gravity.CENTER);
         credits.setTypeface(Typeface.MONOSPACE);

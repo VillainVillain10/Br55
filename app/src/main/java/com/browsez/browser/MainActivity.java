@@ -418,19 +418,26 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
                 showHomeView(true);
             }
         });
-        navFwdBtn = makeNavIcon(R.drawable.ic_forward, "Forward", v -> {
-            TabManager.BrowserTab t = tabManager.getActiveTab();
-            if (t != null && t.webView != null && t.webView.canGoForward()) t.webView.goForward();
-        });
-        // Iconic Modern 5-Button Bottom Bar: [< Back | > Forward | Center Menu + PlayRing | [N] Tabs | Home]
+        // v3.7.0 5-Button Bottom Capsule: [< Back | ↓ Downloads (Tap: Sheet, Long-Press: Full) | ☰ Swipe Menu | [N] Tabs | ⌂ Home]
         dlRingBtn = new PlayRingLoaderView(this);
-        dlRingBtn.setIconRes(R.drawable.ic_menu);
-        dlRingBtn.setContentDescription("Menu");
-        dlRingBtn.setOnClickListener(v -> CleanSheets.showMenuSheet(this, this));
+        dlRingBtn.setIconRes(R.drawable.ic_download);
+        dlRingBtn.setContentDescription("Downloads");
+        dlRingBtn.setOnClickListener(v -> {
+            v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(80).withEndAction(() ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()).start();
+            CleanSheets.showDownloadsSheet(this, this, false);
+        });
         dlRingBtn.setOnLongClickListener(v -> {
-            CleanSheets.showDownloadsSheet(this, this);
+            CleanSheets.showDownloadsSheet(this, this, true);
             return true;
         });
+
+        navMenuBtn = makeNavIcon(R.drawable.ic_menu, "Quick Menu", v -> {
+            v.animate().rotationBy(90f).scaleX(0.88f).scaleY(0.88f).setDuration(110).withEndAction(() ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()).start();
+            CleanSheets.showMenuSheet(this, this);
+        });
+        navFwdBtn = navMenuBtn;
 
         // Rounded-square Tab Counter Badge
         FrameLayout tabBadgeWrap = new FrameLayout(this);
@@ -446,16 +453,11 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
         });
 
         navHomeBtn = makeNavIcon(R.drawable.ic_home, "Home", v -> showHomeView(true));
-        navHomeBtn.setOnLongClickListener(v -> {
-            CleanSheets.showDownloadsSheet(this, this);
-            return true;
-        });
-        navMenuBtn = navHomeBtn;
 
         LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(0, UiDrawables.dp(this, 46), 1f);
         bottomCapsule.addView(navBackBtn, navLp);
-        bottomCapsule.addView(navFwdBtn, navLp);
         bottomCapsule.addView(dlRingBtn, navLp);
+        bottomCapsule.addView(navMenuBtn, navLp);
         bottomCapsule.addView(tabBadgeWrap, navLp);
         bottomCapsule.addView(navHomeBtn, navLp);
 
@@ -528,7 +530,7 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
         urlInput.setTextColor(pal.textPrimary);
         urlInput.setHintTextColor(pal.textSecondary);
         urlRingLoader.setColors(pal.textPrimary, pal.accent, UiDrawables.withAlpha(pal.textSecondary, 48));
-        shieldBtn.setColorFilter(prefs.isAdBlockEnabled() ? pal.accent : pal.textSecondary);
+        shieldBtn.setColorFilter(prefs.isAdBlockEnabled() ? pal.ok : pal.textSecondary);
         updateBookmarkIcon();
 
         findBar.setBackgroundColor(pal.surface);
@@ -640,6 +642,14 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
             }
         });
 
+        // Single Ad Shield icon inside Hero Search Pill (green ON / grey OFF)
+        ImageView homeShieldBtn = UiDrawables.makeIconBtn(this, R.drawable.ic_shield,
+                prefs.isAdBlockEnabled() ? pal.ok : pal.textSecondary, 30, 5, "Ad Shield");
+        homeShieldBtn.setOnClickListener(v -> CleanSheets.showShieldSheet(this, this));
+        LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(UiDrawables.dp(this, 30), UiDrawables.dp(this, 30));
+        hsLp.rightMargin = UiDrawables.dp(this, 6);
+        heroSearch.addView(homeShieldBtn, hsLp);
+
         // Quick Search Engine Switcher pill inside Hero Search Bar
         TextView engChip = UiDrawables.makeChip(this, Prefs.searchLabel(prefs.getSearchEngine()), pal.accentSoft, pal.accent, 0);
         engChip.setOnClickListener(v -> {
@@ -677,21 +687,7 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
         homeContainer.addView(clipboardBanner, cbLp);
         checkClipboardBanner();
 
-        // @madebysajjan Floating Glass Action Chips
-        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
-        chipScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chipRow = new LinearLayout(this);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
-        addHomeChip(chipRow, "Downloads", () -> CleanSheets.showDownloadsSheet(this, this));
-        addHomeChip(chipRow, "Private Tab", () -> onOpenUrl("", true, true));
-        addHomeChip(chipRow, "Bookmarks", () -> CleanSheets.showBookmarksSheet(this, this));
-        addHomeChip(chipRow, "Offline", () -> CleanSheets.showOfflinePagesSheet(this, this));
-        addHomeChip(chipRow, "History", () -> CleanSheets.showHistorySheet(this, this));
-        chipScroll.addView(chipRow);
-        LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        csLp.bottomMargin = UiDrawables.dp(this, 24);
-        homeContainer.addView(chipScroll, csLp);
+        // Zero-Duplicate Home: Search + Single Shield + Clipboard Banner + Speed Dial
 
         // Clean Speed Dial Grid (Editable, Zero News Feed Spam)
         GridLayout sdGrid = new GridLayout(this);
@@ -891,9 +887,16 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
                         pendingBlockedAds.incrementAndGet();
                         return true;
                     }
-                    if (prefs.isBlockAppRedirects() && AdBlockEngine.isBlockedAppRedirect(url)) {
-                        onShowToast("Blocked app redirect");
-                        return true;
+                    if (AdBlockEngine.isExternalAppScheme(url)) {
+                        if (prefs.isAskExternalApp()) {
+                            promptExternalAppPermission(url, null);
+                            return true;
+                        }
+                        if (prefs.isBlockAppRedirects()) {
+                            pendingBlockedAds.incrementAndGet();
+                            onShowToast("Blocked external app redirect");
+                            return true;
+                        }
                     }
                     if (prefs.isCleanTrackingUrls()) {
                         String cleaned = AdBlockEngine.stripTrackingParams(url);
@@ -904,24 +907,31 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
                     }
                     return false;
                 }
-                // Handle tel:, mailto:, whatsapp:, intent:// safely (Fix #2)
+                // Strict External App Permission Guard (intent://, market://, tg://, whatsapp://, etc.)
                 try {
                     Intent intent;
+                    String fallbackUrl = null;
                     if ("intent".equals(scheme)) {
                         intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
-                        if (intent.resolveActivity(getPackageManager()) == null) {
-                            String fallback = intent.getStringExtra("browser_fallback_url");
-                            if (fallback != null && fallback.startsWith("http")) {
-                                view.loadUrl(fallback);
-                                return true;
-                            }
+                        fallbackUrl = intent.getStringExtra("browser_fallback_url");
+                        if (intent.resolveActivity(getPackageManager()) == null && fallbackUrl != null && fallbackUrl.startsWith("http")) {
+                            view.loadUrl(fallbackUrl);
+                            return true;
                         }
                     } else {
                         intent = new Intent(Intent.ACTION_VIEW, uri);
                     }
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    Intent safeExt = PrivacySecurityHelper.sanitizeExternalIntent(intent);
-                if (safeExt != null) startActivity(safeExt);
+                    final Intent safeExt = PrivacySecurityHelper.sanitizeExternalIntent(intent);
+                    if (safeExt == null) return true;
+                    if (prefs.isAskExternalApp()) {
+                        promptExternalAppPermission(url, safeExt);
+                    } else if (prefs.isBlockAppRedirects() && AdBlockEngine.isExternalAppScheme(url)) {
+                        pendingBlockedAds.incrementAndGet();
+                        onShowToast("Blocked external app redirect");
+                    } else {
+                        startActivity(safeExt);
+                    }
                     return true;
                 } catch (Exception ignored) {
                     return true;
@@ -1051,9 +1061,34 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
                 tab.title = title;
             }
 
-            // Fix #2: target="_blank" real new tab
+            // v3.7.0 Image / Overlay / Popunder New-Tab Redirect Blocker
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                if (prefs.isBlockImgPopups()) {
+                    if (!isUserGesture) {
+                        pendingBlockedAds.incrementAndGet();
+                        onShowToast("Blocked popup redirect");
+                        return false;
+                    }
+                    WebView.HitTestResult hit = view.getHitTestResult();
+                    if (hit != null) {
+                        int type = hit.getType();
+                        String extra = hit.getExtra();
+                        if (type == WebView.HitTestResult.IMAGE_TYPE
+                                || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                                || type == WebView.HitTestResult.UNKNOWN_TYPE) {
+                            if (extra == null || adBlock.isBlockedPopupRedirect(extra, tab.url)) {
+                                pendingBlockedAds.incrementAndGet();
+                                onShowToast("Blocked image/ad new-tab redirect");
+                                return false;
+                            }
+                        } else if (extra != null && adBlock.isBlockedPopupRedirect(extra, tab.url)) {
+                            pendingBlockedAds.incrementAndGet();
+                            onShowToast("Blocked ad redirect tab");
+                            return false;
+                        }
+                    }
+                }
                 TabManager.BrowserTab newTab = tabManager.createTab(tab.isBurn, prefs.isDesktopDefault(), true);
                 WebView newWv = tabManager.ensureWebView(newTab);
                 attachActiveWebView();
@@ -1261,25 +1296,7 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
         return super.dispatchTouchEvent(ev);
     }
 
-    // BrowseZ Volume-Key Page Scroll
-    @Override
-    public boolean dispatchKeyEvent(KeyEvent event) {
-        if (prefs != null && prefs.isVolumeScroll() && event.getAction() == KeyEvent.ACTION_DOWN) {
-            int code = event.getKeyCode();
-            TabManager.BrowserTab t = tabManager.getActiveTab();
-            if (t != null && t.webView != null && !t.isHome()) {
-                int step = (int) (t.webView.getHeight() * 0.72f);
-                if (code == KeyEvent.KEYCODE_VOLUME_DOWN) {
-                    t.webView.scrollBy(0, step);
-                    return true;
-                } else if (code == KeyEvent.KEYCODE_VOLUME_UP) {
-                    t.webView.scrollBy(0, -step);
-                    return true;
-                }
-            }
-        }
-        return super.dispatchKeyEvent(event);
-    }
+
 
     @Override
     public void onBackPressed() {
@@ -1839,6 +1856,74 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
         if (closeTabs) tabManager.closeAllTabs();
         onShowToast("Cleared selected data");
         onStartAppExit();
+    }
+
+    private void promptExternalAppPermission(String url, Intent safeExt) {
+        if (isFinishing() || isDestroyed()) return;
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            Prefs.Palette pal = prefs.getPalette(false);
+            android.app.Dialog dlg = new android.app.Dialog(this, R.style.Theme_BrowseZ_Dialog);
+            dlg.setCanceledOnTouchOutside(true);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            int pad = UiDrawables.dp(this, 18);
+            box.setPadding(pad, pad, pad, pad);
+            box.setBackground(UiDrawables.roundRect(pal.sheetBg, UiDrawables.dp(this, 22), UiDrawables.dp(this, 1), pal.border));
+
+            TextView title = UiDrawables.makeLabel(this, "Open External App?", 16f, pal.textPrimary, true);
+            box.addView(title);
+            String shortUrl = url != null && url.length() > 90 ? url.substring(0, 90) + "..." : (url == null ? "" : url);
+            TextView body = UiDrawables.makeLabel(this,
+                    "This webpage wants to open an external mobile app:\n" + shortUrl + "\n\nBrowseZ blocked automatic launch for your safety.",
+                    12.5f, pal.textSecondary, false);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.topMargin = UiDrawables.dp(this, 8);
+            blp.bottomMargin = UiDrawables.dp(this, 14);
+            box.addView(body, blp);
+
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            TextView blockBtn = UiDrawables.makePillButton(this, "Block", false, pal);
+            blockBtn.setOnClickListener(v -> {
+                pendingBlockedAds.incrementAndGet();
+                dlg.dismiss();
+                onShowToast("Blocked external app launch");
+            });
+            TextView allowBtn = UiDrawables.makePillButton(this, "Allow Once", true, pal);
+            allowBtn.setOnClickListener(v -> {
+                dlg.dismiss();
+                try {
+                    Intent target = safeExt != null ? safeExt : new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(target);
+                } catch (Exception e) {
+                    onShowToast("No app found to open this link");
+                }
+            });
+            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp1.rightMargin = UiDrawables.dp(this, 8);
+            btns.addView(blockBtn, lp1);
+            btns.addView(allowBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            box.addView(btns);
+
+            FrameLayout wrap = new FrameLayout(this);
+            wrap.setBackgroundColor(Color.argb(140, 0, 0, 0));
+            wrap.setOnClickListener(v -> dlg.dismiss());
+            FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            int m = UiDrawables.dp(this, 20);
+            wp.setMargins(m, m, m, m);
+            box.setClickable(true);
+            wrap.addView(box, wp);
+            dlg.setContentView(wrap);
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+                dlg.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            }
+            dlg.show();
+        });
     }
 
     /** Turbo RAM Guard: suspends inactive background tabs cleanly under memory pressure. */

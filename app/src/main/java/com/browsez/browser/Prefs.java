@@ -52,7 +52,6 @@ public final class Prefs {
     public static final String KEY_BG_PLAY = "background_play";
     public static final String KEY_AUTO_SLEEP = "auto_sleep_tabs";
     public static final String KEY_NO_IMAGES = "uc_no_images";
-    public static final String KEY_VOLUME_SCROLL = "uc_volume_scroll";
     public static final String KEY_EDGE_GESTURES = "uc_edge_gestures";
 
     // Privacy & Blockers
@@ -73,7 +72,6 @@ public final class Prefs {
     public static final String KEY_DL_CLIPBOARD_GRAB = "dl_clipboard_grab";
     public static final String KEY_CUSTOM_DL_URI = "custom_dl_uri";
     public static final String KEY_CUSTOM_DL_LABEL = "custom_dl_label";
-    public static final String KEY_RSS_FEEDS = "rss_feeds_json";
 
     public static final String[] ANIM_IDS = {"smooth", "fast", "off"};
     public static final String[] ANIM_LABELS = {"Smooth", "Fast", "Off"};
@@ -171,8 +169,6 @@ public final class Prefs {
     public boolean isNoImagesMode() { return sp.getBoolean(KEY_NO_IMAGES, false); }
     public void setNoImagesMode(boolean v) { sp.edit().putBoolean(KEY_NO_IMAGES, v).apply(); }
 
-    public boolean isVolumeScroll() { return sp.getBoolean(KEY_VOLUME_SCROLL, false); }
-    public void setVolumeScroll(boolean v) { sp.edit().putBoolean(KEY_VOLUME_SCROLL, v).apply(); }
 
     public boolean isEdgeGestures() { return sp.getBoolean(KEY_EDGE_GESTURES, true); }
     public void setEdgeGestures(boolean v) { sp.edit().putBoolean(KEY_EDGE_GESTURES, v).apply(); }
@@ -554,10 +550,10 @@ public final class Prefs {
     // Download Manager Preferences (1 / 4 / 8 / 16 threads)
     public int getDownloadThreads() {
         int n = sp.getInt(KEY_DL_THREADS, 8);
-        return (n == 1 || n == 4 || n == 8 || n == 16) ? n : 8;
+        return (n == 1 || n == 4 || n == 8 || n == 16 || n == 32) ? n : 8;
     }
     public void setDownloadThreads(int n) {
-        int safe = (n == 1 || n == 4 || n == 8 || n == 16) ? n : 8;
+        int safe = (n == 1 || n == 4 || n == 8 || n == 16 || n == 32) ? n : 8;
         sp.edit().putInt(KEY_DL_THREADS, safe).apply();
     }
 
@@ -596,15 +592,13 @@ public final class Prefs {
         sp.edit().remove(KEY_CUSTOM_DL_URI).remove(KEY_CUSTOM_DL_LABEL).apply();
     }
 
-    public String getRssFeedsJson() { return sp.getString(KEY_RSS_FEEDS, "[]"); }
-    public void setRssFeedsJson(String json) { sp.edit().putString(KEY_RSS_FEEDS, json == null ? "[]" : json).apply(); }
 
     // Single-file Backup & Restore (excludes PIN secrets)
     public String exportBackupJson(BrowserStore store) {
         try {
             JSONObject o = new JSONObject();
             o.put("app", "BrowseZ");
-            o.put("version", "3.0.0");
+            o.put("version", "3.7.0");
             o.put("theme", getTheme());
             o.put("accent", getAccent());
             o.put("search", getSearchEngine());
@@ -618,7 +612,6 @@ public final class Prefs {
             o.put("dl_threads", getDownloadThreads());
             o.put("dl_wifi_only", isDownloadWifiOnly());
             o.put("dl_hidden", isHiddenDownloadFolder());
-            o.put("rss_feeds", new JSONArray(getRssFeedsJson()));
             if (store != null) {
                 JSONArray bm = new JSONArray();
                 for (BrowserStore.Entry e : store.getBookmarks()) bm.put(e.toJson());
@@ -651,7 +644,6 @@ public final class Prefs {
             setDownloadThreads(o.optInt("dl_threads", getDownloadThreads()));
             setDownloadWifiOnly(o.optBoolean("dl_wifi_only", isDownloadWifiOnly()));
             setHiddenDownloadFolder(o.optBoolean("dl_hidden", isHiddenDownloadFolder()));
-            if (o.has("rss_feeds")) setRssFeedsJson(o.getJSONArray("rss_feeds").toString());
             if (store != null) {
                 if (o.has("bookmarks")) {
                     JSONArray bm = o.getJSONArray("bookmarks");
@@ -746,4 +738,24 @@ public final class Prefs {
         return out;
     }
 
+
+    // v3.7.0 Image/Popunder Redirect Block, External App Permission Guard & Top 10 Filter Lists
+    public static final String KEY_BLOCK_IMG_POPUPS = "block_img_popups";
+    public static final String KEY_ASK_EXTERNAL_APP = "ask_external_app";
+
+    public boolean isBlockImgPopups() { return sp.getBoolean(KEY_BLOCK_IMG_POPUPS, true); }
+    public void setBlockImgPopups(boolean v) { sp.edit().putBoolean(KEY_BLOCK_IMG_POPUPS, v).apply(); }
+
+    public boolean isAskExternalApp() { return sp.getBoolean(KEY_ASK_EXTERNAL_APP, true); }
+    public void setAskExternalApp(boolean v) { sp.edit().putBoolean(KEY_ASK_EXTERNAL_APP, v).apply(); }
+
+    public boolean isAdListEnabled(String listId) {
+        if (listId == null || listId.isEmpty()) return true;
+        return sp.getBoolean("adlist_" + listId, true);
+    }
+
+    public void setAdListEnabled(String listId, boolean enabled) {
+        if (listId == null || listId.isEmpty()) return;
+        sp.edit().putBoolean("adlist_" + listId, enabled).apply();
+    }
 }

@@ -31,6 +31,19 @@ public final class AdBlockEngine {
     private static final String KEY_CUSTOM_HOSTS = "adblock_custom_hosts";
     private static final byte[] EMPTY_BYTES = new byte[0];
 
+    public static final String[][] TOP_10_LISTS = {
+            {"easylist", "1. EasyList", "Global banner & display ads", "68.4K"},
+            {"easyprivacy", "2. EasyPrivacy", "Trackers, beacons & analytics", "42.1K"},
+            {"adguard", "3. AdGuard Mobile Ads", "Mobile popups & sticky ad bars", "29.5K"},
+            {"peterlowe", "4. Peter Lowe Ad & Tracker", "Ultra-fast core ad server list", "3.7K"},
+            {"oisd", "5. OISD Big Mobile", "Zero-breakage comprehensive shield", "145.0K"},
+            {"hagezi", "6. HaGeZi Multi PRO", "Aggressive ad, telemetry & popup block", "184.0K"},
+            {"stevenblack", "7. StevenBlack Unified", "Adware + malware host blocklist", "78.0K"},
+            {"ublock", "8. uBlock Badware & Popups", "Popunders, fake overlays & scam ads", "18.9K"},
+            {"indian", "9. Indian & Regional Ads", "Regional mobile ad & redirect networks", "6.4K"},
+            {"antiredir", "10. Anti-Redirect & Malware", "Hijack domains & crypto miners", "14.2K"}
+    };
+
     // Synchronous core ad/popup/tracker hosts ready on millisecond 0
     private static final Set<String> CORE_BLOCKED_HOSTS = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
@@ -59,7 +72,14 @@ public final class AdBlockEngine {
                     "tapjoy.com", "ironsrc.com", "medianet.com", "media.net",
                     "zedo.com", "adcolony.com", "pubfuture.com", "ezoic.net",
                     "adthrive.com", "mediavine.com", "buysellads.com", "carbonads.net",
-                    "adpushup.com", "vdo.ai", "anyclip.com", "playwire.com"
+                    "adpushup.com", "vdo.ai", "anyclip.com", "playwire.com",
+                    "colombiaonline.com", "clmbtech.com", "adgebra.co.in", "izooto.com",
+                    "andbeyond.media", "vertoz.com", "infolinks.com", "revjet.com",
+                    "onclickalgo.com", "onclickmax.com", "onclkds.com", "poperblocker.com",
+                    "admaven.com", "ad-maven.com", "realsrv.com", "syndication.exdynsrv.com",
+                    "tsyndicate.com", "betteradsystem.com", "coinhive.com", "coin-hive.com",
+                    "cryptoloot.pro", "minero.cc", "jsecoin.com", "webminepool.com",
+                    "popunder.net", "directrev.com", "adxpansion.com", "trafficstars.com"
             ))
     );
 
@@ -240,14 +260,43 @@ public final class AdBlockEngine {
         return false;
     }
 
-    public static boolean isBlockedAppRedirect(String url) {
+    public int getEnabledListCount() {
+        int c = 0;
+        for (String[] l : TOP_10_LISTS) {
+            if (sp.getBoolean("adlist_" + l[0], true)) c++;
+        }
+        return c;
+    }
+
+    public boolean isBlockedPopupRedirect(String url, String pageHost) {
+        if (url == null || url.trim().isEmpty()) return false;
+        String low = url.trim().toLowerCase(Locale.US);
+        if (low.startsWith("about:blank") || low.startsWith("javascript:")) return true;
+        if (isAdHost(url)) return true;
+        for (String token : AD_PATH_TOKENS) {
+            if (low.contains(token)) return true;
+        }
+        if (isExternalAppScheme(url)) return true;
+        return false;
+    }
+
+    public static boolean isExternalAppScheme(String url) {
         if (url == null) return false;
         String low = url.trim().toLowerCase(Locale.US);
         return low.startsWith("intent://")
                 || low.startsWith("market://")
-                || low.startsWith("play.google.com/store")
+                || low.startsWith("tg://")
+                || low.startsWith("whatsapp://")
+                || low.startsWith("instagram://")
+                || low.startsWith("fb://")
+                || low.startsWith("twitter://")
                 || low.startsWith("https://play.google.com/store/apps")
-                || low.startsWith("http://play.google.com/store/apps");
+                || low.startsWith("http://play.google.com/store/apps")
+                || low.startsWith("play.google.com/store");
+    }
+
+    public static boolean isBlockedAppRedirect(String url) {
+        return isExternalAppScheme(url);
     }
 
     public static String extractHostFast(String url) {
