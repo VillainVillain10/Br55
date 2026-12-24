@@ -171,6 +171,16 @@ public final class CleanSheets {
         return dlg;
     }
 
+    private static TextView makeSectionTitle(Activity act, Prefs.Palette pal, String title) {
+        TextView tv = UiDrawables.makeLabel(act, title, 11f, pal.accent, true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiDrawables.dp(act, 10);
+        lp.bottomMargin = UiDrawables.dp(act, 6);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
     private static LinearLayout makeColumn(Activity act) {
         LinearLayout ll = new LinearLayout(act);
         ll.setOrientation(LinearLayout.VERTICAL);

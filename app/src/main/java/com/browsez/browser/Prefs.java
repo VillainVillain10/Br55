@@ -98,7 +98,6 @@ public final class Prefs {
     public static final String[] ACCENT_LABELS = {"Cyan", "Indigo", "Emerald", "Amber", "Rose"};
 
     public static final String[] PERF_TIERS = {"auto", "ultra", "balanced"};
-    public static final String[] PERF_LABELS = {"Auto", "Ultra", "Balanced"};
 
     public static final String[] SEARCH_IDS = {"google", "ddg", "brave", "bing", "youtube", "wikipedia"};
     public static final String[] SEARCH_LABELS = {"Google", "DuckDuckGo", "Brave", "Bing", "YouTube", "Wikipedia"};

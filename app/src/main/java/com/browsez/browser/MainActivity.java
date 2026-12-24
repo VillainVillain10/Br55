@@ -1201,6 +1201,12 @@ public final class MainActivity extends AppCompatActivity implements CleanSheets
         onOpenUrl(target, false, false);
     }
 
+    private void hideKeyboard(View v) {
+        if (v == null) { hideKeyboard(); return; }
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+    }
+
     private void hideKeyboard() {
         urlInput.clearFocus();
         InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
