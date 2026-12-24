@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Layer 1: Top Z Bar -->
+    <path android:fillColor="#FFFFFF" android:pathData="M24,26 L80,26 C83,26 84,29 81,31 L73,35 L27,35 C23,35 21,31 24,26 Z" />
+    <!-- Layer 2: Center Kingfisher Bird Silhouette (Head, Beak, Wing, Tail) -->
+    <path android:fillColor="#FFFFFF" android:pathData="M56,40 C60,37 66,37 70,40 L85,42 L70,46 C67,50 63,55 57,60 C50,65 41,68 29,70 C36,63 44,56 50,49 C44,50 38,52 33,54 C40,46 49,42 56,40 Z" />
+    <!-- Layer 3: Bottom Z Bar -->
+    <path android:fillColor="#FFFFFF" android:pathData="M35,73 L81,73 C85,73 87,77 84,82 L28,82 C25,82 24,79 27,77 L35,73 Z" />
+</vector>

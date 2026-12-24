@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.BrowseZ" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/bz_bg</item>
+        <item name="android:statusBarColor">@color/bz_bg</item>
+        <item name="android:navigationBarColor">@color/bz_bg</item>
+        <item name="colorAccent">@color/bz_accent</item>
+    </style>
+
+    <style name="Theme.BrowseZ.Dialog" parent="Theme.AppCompat.Dialog">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="colorAccent">@color/bz_accent</item>
+    </style>
+</resources>

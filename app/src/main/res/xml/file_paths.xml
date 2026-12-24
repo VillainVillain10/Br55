@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="browsez_downloads" path="Download/BrowseZ/" />
+    <external-files-path name="browsez_shares" path="shares/" />
+    <external-files-path name="browsez_screenshots" path="screenshots/" />
+    <cache-path name="browsez_export_cache" path="exports/" />
+</paths>

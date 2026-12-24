@@ -1,0 +1,6 @@
+-keep class com.browsez.browser.** { *; }
+-keep class com.yausername.youtubedl_android.** { *; }
+-dontwarn com.yausername.youtubedl_android.**
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class com.yausername.ffmpeg.** { *; }
+-dontwarn com.yausername.ffmpeg.**

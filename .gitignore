@@ -1,0 +1,14 @@
+# Secrets & environment files
+.env
+.env.*
+*.jks
+*.keystore
+local.properties
+
+# Gradle & IDE
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+.DS_Store
