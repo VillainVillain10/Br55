@@ -1000,7 +1000,7 @@ public final class CleanSheets {
                 listBox.addView(empty);
             } else {
                 for (DownloadManagerEngine.TransferItem item : filtered) {
-                    listBox.addView(buildTransferCard(act, host, pal, prefs, dm, item, ref, filter));
+                    listBox.addView(buildTransferCard(act, host, pal, prefs, dm, item, ref, filter, fullScreen));
                 }
             }
         };
@@ -1022,7 +1022,7 @@ public final class CleanSheets {
 
     private static View buildTransferCard(Activity act, Host host, Prefs.Palette pal, Prefs prefs,
                                           DownloadManagerEngine dm, DownloadManagerEngine.TransferItem item,
-                                          Dialog[] sheetRef, String filter) {
+                                          Dialog[] sheetRef, String filter, boolean fullScreen) {
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(LinearLayout.VERTICAL);
         int pad = UiDrawables.dp(act, 12);
